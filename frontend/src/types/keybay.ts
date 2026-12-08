@@ -145,3 +145,17 @@ export interface WsEventEnvelope {
   payload: unknown;
   timestamp: string;
 }
+
+export interface SystemTraceEvent {
+  id: string;
+  time: string;
+  stage: "AI_PARSE" | "STORE_SYNC" | "ADVISOR" | "DB_LOCK" | "WS";
+  title: string;
+  detail: string;
+}
+
+export interface DemoScenarioPreset {
+  roNumber: string;
+  note: string;
+  nonce: number;
+}

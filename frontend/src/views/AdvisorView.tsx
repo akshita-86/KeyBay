@@ -8,16 +8,26 @@ import {
   X,
 } from "lucide-react";
 import { updateAdvisorApproval } from "../api/client";
-import type { ApprovalStatus, QueueItem } from "../types/keybay";
+import type { ApprovalStatus, QueueItem, SystemTraceEvent } from "../types/keybay";
 import { BrandBadge, RoTypeBadge } from "../components/StatusBadge";
 import { StoreComparisonRow } from "../components/StoreComparisonRow";
 import { formatSentDayAndTime } from "../utils/dateTime";
 
 interface AdvisorViewProps {
   queue: QueueItem[];
+  presentationMode?: boolean;
+  onTraceEvent?: (
+    stage: SystemTraceEvent["stage"],
+    title: string,
+    detail: string,
+  ) => void;
 }
 
-export function AdvisorView({ queue }: AdvisorViewProps) {
+export function AdvisorView({
+  queue,
+  presentationMode = false,
+  onTraceEvent,
+}: AdvisorViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +41,13 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
     setUpdatingId(item.id);
     try {
       await updateAdvisorApproval(item.ro_id, item.id, status, preferredSku);
+      onTraceEvent?.(
+        "ADVISOR",
+        `Advisor → ${status}`,
+        `${item.ro_number} (${preferredSku ?? item.matched_sku})${
+          status === "APPROVED" ? " unlocked in Parts Queue" : ""
+        }`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update approval.");
     } finally {
@@ -39,27 +56,27 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <header className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-        <div className="flex items-center gap-2">
-          <div className="rounded-lg bg-amber-500/20 p-1.5 text-amber-300">
+    <section className="flex flex-col gap-3.5 rounded-2xl border border-kb-ice/70 border-t-4 border-t-kb-orange bg-white/85 p-4 shadow-sm backdrop-blur-md">
+      <header className="flex items-center justify-between border-b border-kb-ice/40 pb-3">
+        <div className="flex items-center gap-2.5">
+          <div className="rounded-xl bg-kb-orange/10 p-2 text-kb-orange ring-1 ring-kb-orange/25">
             <ClipboardCheck className="h-4 w-4" />
           </div>
-          <h2 className="text-sm font-bold text-white">Service Advisor Screen</h2>
+          <h2 className="text-sm font-bold text-kb-navy">Service Advisor Screen</h2>
         </div>
-        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
+        <span className="rounded-full bg-kb-orange/10 px-2.5 py-0.5 text-[11px] font-semibold text-kb-rust ring-1 ring-kb-orange/25">
           {queue.length} active
         </span>
       </header>
 
       {error && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-200">
+        <div className="rounded-xl border border-kb-orange/40 bg-kb-orange/10 p-2.5 text-xs text-kb-rust">
           {error}
         </div>
       )}
 
       {queue.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
+        <div className="rounded-xl border border-dashed border-kb-ice bg-white/70 p-6 text-center text-xs text-kb-graphite">
           Waiting for Mechanic Tablet to submit a part request...
         </div>
       ) : (
@@ -72,34 +89,34 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
             return (
               <article
                 key={item.id}
-                className={`rounded-lg border transition ${
+                className={`rounded-xl border transition ${
                   isExpanded
-                    ? "border-amber-400/60 bg-slate-950"
-                    : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                    ? "border-kb-orange/60 bg-kb-orange/[0.04] shadow-xs"
+                    : "border-kb-ice/70 bg-white hover:border-kb-orange/40"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                  className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-xs"
+                  className="flex w-full items-center gap-3 px-3 py-2 text-left text-xs"
                 >
-                  <div className="w-20 shrink-0 border-r border-slate-800 pr-2">
-                    <div className="text-[11px] font-bold text-slate-200 leading-tight">
+                  <div className="w-20 shrink-0 border-r border-kb-ice/60 pr-2">
+                    <div className="text-[11px] font-bold text-kb-navy leading-tight">
                       {time}
                     </div>
-                    <div className="text-[10px] text-slate-400 leading-tight">{day}</div>
+                    <div className="text-[10px] text-kb-graphite leading-tight">{day}</div>
                   </div>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 truncate">
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                      <span className="rounded-md bg-kb-orange/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-kb-rust ring-1 ring-kb-orange/25">
                         {item.ro_number}
                       </span>
-                      <span className="font-semibold text-white truncate">
+                      <span className="font-semibold text-kb-navy truncate">
                         {item.bay_number}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                    <div className="mt-0.5 text-[11px] text-kb-graphite truncate">
                       {item.parsed_part_name.replace(/\s*\((OEM|Aftermarket)\)$/i, "")} (
                       {item.matched_sku})
                     </div>
@@ -108,23 +125,24 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <RoTypeBadge roType={item.ro_type} />
                     {isExpanded ? (
-                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                      <ChevronDown className="h-4 w-4 text-kb-steel" />
                     ) : (
-                      <ChevronRight className="h-4 w-4 text-slate-500" />
+                      <ChevronRight className="h-4 w-4 text-kb-steel/60" />
                     )}
                   </div>
                 </button>
 
                 {isExpanded && (
-                  <div className="space-y-2.5 border-t border-slate-800/80 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-400">
-                      <span className="font-medium text-slate-200">{item.vehicle_display}</span>
+                  <div className="space-y-2.5 border-t border-kb-ice/60 bg-white/80 p-3 rounded-b-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-kb-graphite">
+                      <span className="font-semibold text-kb-navy">{item.vehicle_display}</span>
                       <span>Advisor: {item.advisor_name}</span>
                     </div>
 
                     <StoreComparisonRow
                       quotes={item.store_quotes}
                       selectedStoreId={item.selected_store_id}
+                      showParallelBadge={presentationMode}
                     />
 
                     {item.brand_options.length > 1 && (
@@ -142,22 +160,22 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
                               onClick={() =>
                                 handleApproval(item, item.customer_approval_status, opt.sku)
                               }
-                              className={`rounded-md border p-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                              className={`rounded-xl border p-2.5 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
                                 isChosen
-                                  ? "border-emerald-500/70 bg-emerald-500/15 ring-1 ring-emerald-400/40"
-                                  : "border-slate-800 bg-slate-900/70 hover:border-slate-600"
+                                  ? "border-kb-orange bg-kb-orange/10 ring-1 ring-kb-orange/30"
+                                  : "border-kb-ice bg-white hover:border-kb-steel/60"
                               }`}
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <BrandBadge brand={opt.part_brand_type} />
-                                <span className="font-bold text-white">
+                                <span className="font-extrabold text-kb-navy">
                                   {bestQuote ? `$${bestQuote.total_cost.toFixed(2)}` : "—"}
                                 </span>
                               </div>
-                              <div className="mt-1 truncate text-[11px] text-slate-300">
+                              <div className="mt-1 truncate font-mono text-[11px] text-kb-steel">
                                 {opt.sku}
                               </div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[10px] text-kb-graphite">
                                 {bestQuote
                                   ? bestQuote.eta_minutes === 0
                                     ? "In-house (0m ETA)"
@@ -170,15 +188,15 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-800 pt-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-kb-ice/50 pt-2.5">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApproval(item, "APPROVED", item.matched_sku)}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                           item.customer_approval_status === "APPROVED"
-                            ? "bg-emerald-600 text-white"
-                            : "bg-slate-800 text-emerald-300 hover:bg-emerald-600/30"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50"
                         }`}
                       >
                         <Check className="h-3.5 w-3.5" />
@@ -188,10 +206,10 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApproval(item, "PENDING")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                        className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
                           item.customer_approval_status === "PENDING"
-                            ? "bg-slate-600 text-white"
-                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                            ? "bg-kb-navy text-white shadow-xs"
+                            : "bg-white text-kb-graphite border border-kb-ice hover:bg-kb-ice/20"
                         }`}
                       >
                         <Clock className="h-3.5 w-3.5" />
@@ -201,10 +219,10 @@ export function AdvisorView({ queue }: AdvisorViewProps) {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApproval(item, "DECLINED")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                           item.customer_approval_status === "DECLINED"
-                            ? "bg-rose-600 text-white"
-                            : "bg-slate-800 text-rose-300 hover:bg-rose-600/30"
+                            ? "bg-kb-rust text-white shadow-xs"
+                            : "bg-white text-kb-rust border border-kb-orange/30 hover:bg-kb-orange/10"
                         }`}
                       >
                         <X className="h-3.5 w-3.5" />

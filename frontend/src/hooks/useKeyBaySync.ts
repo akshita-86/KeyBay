@@ -4,6 +4,7 @@ import type {
   AdvisorApprovalPayload,
   QueueItem,
   RepairOrder,
+  SystemTraceEvent,
   WsEventEnvelope,
 } from "../types/keybay";
 
@@ -20,10 +21,30 @@ function upsertQueueItem(items: QueueItem[], incoming: QueueItem): QueueItem[] {
 export function useKeyBaySync(role: string = "split") {
   const [ros, setRos] = useState<RepairOrder[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [traceEvents, setTraceEvents] = useState<SystemTraceEvent[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+
+  const pushTraceEvent = useCallback(
+    (stage: SystemTraceEvent["stage"], title: string, detail: string) => {
+      const time = new Date().toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      const entry: SystemTraceEvent = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        time,
+        stage,
+        title,
+        detail,
+      };
+      setTraceEvents((prev) => [entry, ...prev].slice(0, 8));
+    },
+    [],
+  );
 
   const refreshAll = useCallback(async () => {
     try {
@@ -80,6 +101,11 @@ export function useKeyBaySync(role: string = "split") {
           ) {
             const updatedItem = message.payload as QueueItem;
             setQueue((prev) => upsertQueueItem(prev, updatedItem));
+            pushTraceEvent(
+              "WS",
+              `WS ${message.event}`,
+              `${updatedItem.ro_number} (${updatedItem.matched_sku}) → ${updatedItem.status}`,
+            );
           } else if (message.event === "advisor.approval_updated") {
             const payload = message.payload as AdvisorApprovalPayload;
             setRos((prev) =>
@@ -96,6 +122,11 @@ export function useKeyBaySync(role: string = "split") {
               }
               return next;
             });
+            pushTraceEvent(
+              "WS",
+              "WS advisor.approval_updated",
+              `${payload.ro_number} → Customer ${payload.approval_status}`,
+            );
           }
         } catch {
           // Ignore malformed frames.
@@ -112,11 +143,13 @@ export function useKeyBaySync(role: string = "split") {
       }
       socket?.close();
     };
-  }, [role]);
+  }, [role, pushTraceEvent]);
 
   return {
     ros,
     queue,
+    traceEvents,
+    pushTraceEvent,
     wsConnected,
     loading,
     syncError,
