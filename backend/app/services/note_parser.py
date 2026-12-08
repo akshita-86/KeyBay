@@ -79,14 +79,23 @@ def match_catalog_part(
     parsed: ParsedInspectionNote,
     vin_info: VinDecodedInfo,
     catalog: list[PartCatalog],
+    ro_type: str = "CUSTOMER_PAY",
 ) -> tuple[PartCatalog, float, list[PartCatalog]]:
     """Score catalog items against the Gemini extraction and NHTSA trim data.
 
-    Always prefers the OEM SKU as the default match so warranty rules are safe by default,
-    and returns matching alternatives (e.g. aftermarket equivalent or sibling parts).
+    On OEM_WARRANTY ROs, filters strictly to OEM parts only.
+    On CUSTOMER_PAY ROs, prefers OEM as primary match and includes Aftermarket equivalents.
     """
     if not catalog:
         raise ValueError("Parts catalog is empty; seed the database before matching parts.")
+
+    eligible = (
+        [p for p in catalog if p.part_brand_type == "OEM"]
+        if ro_type == "OEM_WARRANTY"
+        else catalog
+    )
+    if not eligible:
+        eligible = catalog
 
     position_tokens = parsed.position.replace("_", " ").split()
     part_tokens = parsed.part_name.lower().split()
@@ -107,7 +116,7 @@ def match_catalog_part(
             score += 0.05
         return score
 
-    ranked = sorted(catalog, key=_score, reverse=True)
+    ranked = sorted(eligible, key=_score, reverse=True)
     best_part = ranked[0]
 
     # Combine Gemini parse confidence with VIN trim completeness for trim_confidence.

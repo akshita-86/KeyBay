@@ -64,6 +64,7 @@ export function updateAdvisorApproval(
   roId: number,
   sorId: string | null,
   approvalStatus: ApprovalStatus,
+  preferredSku?: string | null,
 ): Promise<AdvisorApprovalPayload> {
   return requestJson<AdvisorApprovalPayload>("/api/advisor/approval", {
     method: "POST",
@@ -71,6 +72,7 @@ export function updateAdvisorApproval(
       ro_id: roId,
       sor_id: sorId,
       approval_status: approvalStatus,
+      preferred_sku: preferredSku ?? null,
     }),
   });
 }

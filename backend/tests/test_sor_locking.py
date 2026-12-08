@@ -58,6 +58,12 @@ async def test_concurrent_confirm_order_prevents_duplicate_orders(client) -> Non
     sor = await _create_sor_for_ro(client, customer_ro["id"])
 
     with patch("app.routers.sor.ws_manager.broadcast", new=AsyncMock()):
+        unapproved = await client.post(
+            "/api/sor/action",
+            json={"sor_id": sor["id"], "action": "CONFIRM_ORDER"},
+        )
+        assert unapproved.status_code == 422
+
         approval = await client.post(
             "/api/advisor/approval",
             json={

@@ -1,37 +1,78 @@
-import { useEffect, useState } from "react";
-import { ShieldCheck, Sparkles, Wrench, CheckCircle2, AlertTriangle } from "lucide-react";
+import { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Wrench,
+  X,
+} from "lucide-react";
 import { confirmMpiLookup, parseMpiPreview } from "../api/client";
 import type { ParsePreviewResponse, QueueItem, RepairOrder } from "../types/keybay";
-import { BrandBadge, RoTypeBadge, SorStatusBadge } from "../components/StatusBadge";
+import {
+  ApprovalBadge,
+  BrandBadge,
+  RoTypeBadge,
+  SorStatusBadge,
+} from "../components/StatusBadge";
+
+function formatSentDayAndTime(isoTimestamp: string): { day: string; time: string } {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) {
+    return { day: "—", time: "—" };
+  }
+  const day = date.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const time = date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return { day, time };
+}
 
 interface MechanicViewProps {
   ros: RepairOrder[];
   queue: QueueItem[];
 }
 
-const SAMPLE_NOTES = [
-  "front right strut leaking oil, call John 555-0192",
-  "front brake pads squeaking badly, tell Mrs. Miller",
-  "alternator whining & battery light on, email bob@example.com",
-];
-
 export function MechanicView({ ros, queue }: MechanicViewProps) {
   const [selectedRoId, setSelectedRoId] = useState<number>(0);
-  const [rawNote, setRawNote] = useState(SAMPLE_NOTES[0]);
+  const [roSearch, setRoSearch] = useState("");
+  const [rawNote, setRawNote] = useState("");
   const [preview, setPreview] = useState<ParsePreviewResponse | null>(null);
   const [selectedSku, setSelectedSku] = useState("");
   const [busyParse, setBusyParse] = useState(false);
   const [busyConfirm, setBusyConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (ros.length > 0 && selectedRoId === 0) {
-      setSelectedRoId(ros[0].id);
-    }
-  }, [ros, selectedRoId]);
+  const [expandedStatusId, setExpandedStatusId] = useState<string | null>(null);
 
   const selectedRo = ros.find((r) => r.id === selectedRoId) ?? null;
+
+  const query = roSearch.trim().toLowerCase();
+  const filteredRos = query
+    ? ros.filter((ro) => {
+        const searchable = [
+          ro.ro_number,
+          ro.bay_number,
+          String(ro.vehicle_year),
+          ro.vehicle_make,
+          ro.vehicle_model,
+          ro.vehicle_trim,
+          ro.vin,
+          ro.ro_type === "OEM_WARRANTY" ? "oem warranty" : "customer pay",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return searchable.includes(query);
+      })
+    : [];
 
   const handleParsePreview = async () => {
     if (!selectedRoId || !rawNote.trim()) return;
@@ -94,41 +135,123 @@ export function MechanicView({ ros, queue }: MechanicViewProps) {
           <div className="rounded-lg bg-sky-500/20 p-1.5 text-sky-300">
             <Wrench className="h-4 w-4" />
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-white">Mechanic Tablet</h2>
-            <p className="text-[11px] text-slate-400">Step 1: MPI Note Parse & VIN Match</p>
-          </div>
+          <h2 className="text-sm font-bold text-white">Mechanic Tablet</h2>
         </div>
-        {selectedRo && <RoTypeBadge roType={selectedRo.ro_type} />}
       </header>
 
       <div className="space-y-2">
-        <label className="block text-xs font-medium text-slate-300">
-          Select Repair Order (Tekion ARC)
-        </label>
-        <select
-          value={selectedRoId}
-          onChange={(e) => {
-            setSelectedRoId(Number(e.target.value));
-            setPreview(null);
-            setSuccessMsg(null);
-          }}
-          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-        >
-          {ros.map((ro) => (
-            <option key={ro.id} value={ro.id}>
-              {ro.ro_number} • {ro.bay_number} • {ro.vehicle_year} {ro.vehicle_make}{" "}
-              {ro.vehicle_model} ({ro.ro_type === "OEM_WARRANTY" ? "OEM Warranty" : "Customer Pay"})
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center justify-between">
+          <label className="block text-xs font-medium text-slate-300">
+            Find Repair Order (Tekion ARC)
+          </label>
+          {query && (
+            <span className="text-[11px] text-slate-400">
+              {filteredRos.length} found
+            </span>
+          )}
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={roSearch}
+            onChange={(e) => setRoSearch(e.target.value)}
+            placeholder="Search by RO#, Bay, Car, or VIN..."
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-7 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+          />
+          {roSearch && (
+            <button
+              type="button"
+              onClick={() => setRoSearch("")}
+              aria-label="Clear RO search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {query && (
+          <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+            {filteredRos.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-700 px-3 py-2 text-center text-xs text-slate-400">
+                No matching Repair Orders for &ldquo;{roSearch}&rdquo;
+              </div>
+            ) : (
+              filteredRos.map((ro) => {
+                const isSelected = ro.id === selectedRoId;
+                return (
+                  <button
+                    key={ro.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRoId(ro.id);
+                      setRoSearch("");
+                      setPreview(null);
+                      setSuccessMsg(null);
+                    }}
+                    className={`w-full rounded-lg border px-2.5 py-2 text-left transition ${
+                      isSelected
+                        ? "border-sky-400 bg-sky-500/15 ring-1 ring-sky-400/40"
+                        : "border-slate-800 bg-slate-950/70 hover:border-slate-600"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        {ro.ro_number} • {ro.bay_number}
+                      </span>
+                      <RoTypeBadge roType={ro.ro_type} />
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span className="truncate">
+                        {ro.vehicle_year} {ro.vehicle_make} {ro.vehicle_model} {ro.vehicle_trim}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        …{ro.vin.slice(-6)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {selectedRo && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-400/50 bg-sky-500/10 px-2.5 py-2 text-xs">
+            <div className="min-w-0">
+              <div className="font-bold text-white truncate">
+                {selectedRo.ro_number} • {selectedRo.bay_number}
+              </div>
+              <div className="text-[11px] text-slate-300 truncate">
+                {selectedRo.vehicle_year} {selectedRo.vehicle_make} {selectedRo.vehicle_model}{" "}
+                {selectedRo.vehicle_trim}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <RoTypeBadge roType={selectedRo.ro_type} />
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRoId(0);
+                  setPreview(null);
+                  setSuccessMsg(null);
+                }}
+                aria-label="Clear selected RO"
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-slate-300">Messy Inspection Note</label>
-          <span className="text-[10px] text-slate-400">PII auto-scrubbed before Gemini</span>
-        </div>
+        <label className="block text-xs font-medium text-slate-300">
+          Messy Inspection Note
+        </label>
         <textarea
           rows={3}
           value={rawNote}
@@ -136,18 +259,6 @@ export function MechanicView({ ros, queue }: MechanicViewProps) {
           placeholder="e.g. front right strut leaking, call John 555-0192"
           className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
         />
-        <div className="flex flex-wrap gap-1.5">
-          {SAMPLE_NOTES.map((sample, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setRawNote(sample)}
-              className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-[10px] text-slate-300 hover:border-sky-500/60 hover:text-white"
-            >
-              Sample {idx + 1}
-            </button>
-          ))}
-        </div>
       </div>
 
       <button
@@ -157,7 +268,7 @@ export function MechanicView({ ros, queue }: MechanicViewProps) {
         className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 disabled:opacity-50"
       >
         <Sparkles className="h-3.5 w-3.5" />
-        {busyParse ? "Scrubbing, Decoding VIN & Parsing..." : "Parse & Preview"}
+        {busyParse ? "Scrubbing, Decoding VIN & Parsing..." : "Review"}
       </button>
 
       {error && (
@@ -244,24 +355,91 @@ export function MechanicView({ ros, queue }: MechanicViewProps) {
         {queue.length === 0 ? (
           <p className="text-xs text-slate-500">No requests submitted yet.</p>
         ) : (
-          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-            {queue.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-slate-200 truncate">
-                    {item.ro_number} • {item.matched_sku}
-                  </div>
-                  <div className="text-[11px] text-slate-400 truncate">
-                    {item.selected_store_code ?? "Pending"} •{" "}
-                    {item.eta_minutes === 0 ? "In-house" : `${item.eta_minutes}m ETA`}
-                  </div>
+          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+            {queue.map((item) => {
+              const isExpanded = expandedStatusId === item.id;
+              const { day, time } = formatSentDayAndTime(item.created_at);
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-lg border transition ${
+                    isExpanded
+                      ? "border-sky-500/50 bg-slate-950"
+                      : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedStatusId(isExpanded ? null : item.id)}
+                    className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-xs"
+                  >
+                    <div className="w-20 shrink-0 border-r border-slate-800 pr-2">
+                      <div className="text-[11px] font-bold text-slate-200 leading-tight">
+                        {time}
+                      </div>
+                      <div className="text-[10px] text-slate-400 leading-tight">{day}</div>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-300">
+                          {item.ro_number}
+                        </span>
+                        <span className="font-semibold text-white truncate">
+                          {item.bay_number}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                        {item.parsed_part_name} ({item.matched_sku})
+                      </div>
+                    </div>
+
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                    )}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="grid grid-cols-3 gap-2 border-t border-slate-800/80 bg-slate-900/60 px-2.5 py-2 text-xs">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                          Status
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <SorStatusBadge status={item.status} />
+                          <ApprovalBadge status={item.customer_approval_status} />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                          ETA
+                        </div>
+                        <div className="mt-1 font-semibold text-slate-100">
+                          {item.eta_minutes === null
+                            ? "Pending"
+                            : item.eta_minutes === 0
+                              ? "In-house (0m)"
+                              : `${item.eta_minutes} min`}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {item.selected_store_code ?? "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                          Cost
+                        </div>
+                        <div className="mt-1 font-bold text-emerald-300">
+                          {item.total_cost !== null ? `$${item.total_cost.toFixed(2)}` : "—"}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <SorStatusBadge status={item.status} />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

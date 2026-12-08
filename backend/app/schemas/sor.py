@@ -23,6 +23,15 @@ class StoreQuoteDTO(BaseModel):
     eta_minutes: int
 
 
+class BrandOptionQuotesDTO(BaseModel):
+    """3-store quotes grouped by OEM vs Aftermarket part option."""
+
+    sku: str
+    part_name: str
+    part_brand_type: str
+    store_quotes: list[StoreQuoteDTO]
+
+
 class QueueItemDTO(BaseModel):
     """Unified SOR payload synced across Mechanic, Advisor, and Parts Manager."""
 
@@ -47,6 +56,7 @@ class QueueItemDTO(BaseModel):
     trim_confidence: float
     vin_decoded: dict
     store_quotes: list[StoreQuoteDTO]
+    brand_options: list[BrandOptionQuotesDTO] = []
     status: str
     selected_store_id: int | None
     selected_store_code: str | None
@@ -63,6 +73,7 @@ class AdvisorApprovalRequest(BaseModel):
     ro_id: int
     sor_id: uuid.UUID | None = None
     approval_status: Literal["PENDING", "APPROVED", "DECLINED"]
+    preferred_sku: str | None = None
 
 
 class SorActionRequest(BaseModel):
@@ -103,6 +114,9 @@ def serialize_sor_to_dto(sor: SpecialOrderRequest) -> QueueItemDTO:
     part = sor.matched_part
     store = sor.selected_store
 
+    vin_data = dict(sor.vin_decoded_json or {})
+    raw_brand_options = vin_data.pop("_brand_options", [])
+
     return QueueItemDTO(
         id=str(sor.id),
         ro_id=sor.ro_id,
@@ -125,8 +139,9 @@ def serialize_sor_to_dto(sor: SpecialOrderRequest) -> QueueItemDTO:
         part_brand_type=part.part_brand_type,
         oem_equivalent_sku=part.oem_equivalent_sku,
         trim_confidence=sor.trim_confidence,
-        vin_decoded=sor.vin_decoded_json or {},
+        vin_decoded=vin_data,
         store_quotes=[StoreQuoteDTO(**q) for q in (sor.store_quotes_json or [])],
+        brand_options=[BrandOptionQuotesDTO(**opt) for opt in raw_brand_options],
         status=sor.status,
         selected_store_id=sor.selected_store_id,
         selected_store_code=store.code if store else None,

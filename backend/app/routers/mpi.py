@@ -18,9 +18,11 @@ from app.schemas.mpi import (
 )
 from app.schemas.sor import QueueItemDTO, serialize_sor_to_dto
 from app.services.note_parser import match_catalog_part, parse_note_with_gemini
+from app.services.order_service import find_equivalent_part
 from app.services.pii_scrubber import scrub_pii
 from app.services.store_lookup import lookup_all_stores
 from app.services.vin_decoder import VinDecodedInfo, decode_vin
+from app.services.warranty_rules import validate_order_compliance
 from app.ws.manager import ws_manager
 
 router = APIRouter(prefix="/api/mpi", tags=["mpi"])
@@ -75,13 +77,13 @@ async def parse_preview(
 
     catalog = list((await db.scalars(select(PartCatalog))).all())
     best_part, trim_confidence, alternatives = match_catalog_part(
-        parsed_note, nhtsa_vin_info, catalog
+        parsed_note, nhtsa_vin_info, catalog, ro_type=ro.ro_type
     )
 
     warranty_hint = (
-        "OEM Warranty RO: Only OEM parts are permitted."
+        "OEM Warranty RO: Only OEM parts are searched and permitted."
         if ro.ro_type == "OEM_WARRANTY"
-        else "Customer Pay RO: Both OEM and Aftermarket parts are permitted."
+        else "Customer Pay RO: Both OEM and Aftermarket quotes will be sent to Advisor & Parts."
     )
 
     return ParsePreviewResponse(
@@ -134,8 +136,58 @@ async def confirm_lookup(
             detail=f"Part SKU '{payload.confirmed_sku}' not found in catalog.",
         )
 
+    compliance = validate_order_compliance(ro.ro_type, part.part_brand_type)
+    if not compliance.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=compliance.reason,
+        )
+
     session_factory = getattr(request.app.state, "session_factory", AsyncSessionLocal)
-    store_quotes = await lookup_all_stores(session_factory, part.id)
+
+    # On CUSTOMER_PAY ROs, look up both OEM and Aftermarket equivalents in parallel.
+    equiv_part: PartCatalog | None = None
+    if ro.ro_type == "CUSTOMER_PAY":
+        try:
+            equiv_part = await find_equivalent_part(db, part)
+        except HTTPException:
+            equiv_part = None
+
+    if equiv_part is not None:
+        store_quotes, equiv_quotes = await asyncio.gather(
+            lookup_all_stores(session_factory, part.id),
+            lookup_all_stores(session_factory, equiv_part.id),
+        )
+        raw_options = [
+            {
+                "sku": part.sku,
+                "part_name": part.name,
+                "part_brand_type": part.part_brand_type,
+                "store_quotes": store_quotes,
+            },
+            {
+                "sku": equiv_part.sku,
+                "part_name": equiv_part.name,
+                "part_brand_type": equiv_part.part_brand_type,
+                "store_quotes": equiv_quotes,
+            },
+        ]
+        # Present OEM first, Aftermarket second for consistent Advisor comparison.
+        raw_options.sort(key=lambda opt: 0 if opt["part_brand_type"] == "OEM" else 1)
+    else:
+        store_quotes = await lookup_all_stores(session_factory, part.id)
+        raw_options = [
+            {
+                "sku": part.sku,
+                "part_name": part.name,
+                "part_brand_type": part.part_brand_type,
+                "store_quotes": store_quotes,
+            }
+        ]
+
+    vin_payload = dict(payload.vin_decoded or {})
+    vin_payload["_brand_options"] = raw_options
+
     default_store = next(
         (q for q in store_quotes if q["qty_on_hand"] > 0),
         store_quotes[0] if store_quotes else None,
@@ -151,7 +203,7 @@ async def confirm_lookup(
         matched_part_id=part.id,
         matched_sku=part.sku,
         trim_confidence=payload.trim_confidence,
-        vin_decoded_json=payload.vin_decoded,
+        vin_decoded_json=vin_payload,
         store_quotes_json=store_quotes,
         status="QUEUED",
         selected_store_id=default_store["store_id"] if default_store else None,

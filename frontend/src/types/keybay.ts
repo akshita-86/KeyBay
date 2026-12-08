@@ -93,6 +93,13 @@ export interface StoreQuote {
   eta_minutes: number;
 }
 
+export interface BrandOptionQuotes {
+  sku: string;
+  part_name: string;
+  part_brand_type: PartBrandType;
+  store_quotes: StoreQuote[];
+}
+
 export interface QueueItem {
   id: string;
   ro_id: number;
@@ -115,6 +122,7 @@ export interface QueueItem {
   trim_confidence: number;
   vin_decoded: Record<string, unknown>;
   store_quotes: StoreQuote[];
+  brand_options: BrandOptionQuotes[];
   status: SorStatus;
   selected_store_id: number | null;
   selected_store_code: string | null;

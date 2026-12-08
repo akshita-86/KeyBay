@@ -208,10 +208,8 @@ def _inventory_matrix(
         qty = 0 if "ALT" in sku else 2
         return qty, list_price, Decimal("0.00"), 0
     if store_code == "SISTER_1":
-        discounted = (list_price * Decimal("0.96")).quantize(Decimal("0.01"))
-        return 4, discounted, Decimal("18.50"), 35
-    discounted = (list_price * Decimal("0.94")).quantize(Decimal("0.01"))
-    return 3, discounted, Decimal("24.00"), 50
+        return 4, list_price, Decimal("18.50"), 35
+    return 3, list_price, Decimal("24.00"), 50
 
 
 async def seed_database(session: AsyncSession) -> None:

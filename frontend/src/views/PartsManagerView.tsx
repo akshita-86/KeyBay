@@ -5,7 +5,6 @@ import { executeSorAction } from "../api/client";
 import type { QueueItem, SorActionType } from "../types/keybay";
 import { KeycapButton } from "../components/KeycapButton";
 import {
-  ApprovalBadge,
   BrandBadge,
   RoTypeBadge,
   SorStatusBadge,
@@ -22,15 +21,19 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (queue.length === 0) {
-      setActiveIndex(0);
-    } else if (activeIndex >= queue.length) {
-      setActiveIndex(queue.length - 1);
-    }
-  }, [queue.length, activeIndex]);
+  const approvedQueue = queue.filter(
+    (item) => item.customer_approval_status === "APPROVED",
+  );
 
-  const activeItem = queue[activeIndex] ?? null;
+  useEffect(() => {
+    if (approvedQueue.length === 0) {
+      setActiveIndex(0);
+    } else if (activeIndex >= approvedQueue.length) {
+      setActiveIndex(approvedQueue.length - 1);
+    }
+  }, [approvedQueue.length, activeIndex]);
+
+  const activeItem = approvedQueue[activeIndex] ?? null;
 
   const runAction = async (
     item: QueueItem,
@@ -59,54 +62,18 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
       e.preventDefault();
       setActiveIndex((prev) => Math.max(0, prev - 1));
     },
-    { enabled: queue.length > 0 },
-    [queue.length],
+    { enabled: approvedQueue.length > 0 },
+    [approvedQueue.length],
   );
 
   useHotkeys(
     "down",
     (e) => {
       e.preventDefault();
-      setActiveIndex((prev) => Math.min(queue.length - 1, prev + 1));
+      setActiveIndex((prev) => Math.min(approvedQueue.length - 1, prev + 1));
     },
-    { enabled: queue.length > 0 },
-    [queue.length],
-  );
-
-  useHotkeys(
-    "1",
-    (e) => {
-      e.preventDefault();
-      if (activeItem && activeItem.status !== "ORDERED") {
-        void runAction(activeItem, "SELECT_STORE_1");
-      }
-    },
-    { enabled: Boolean(activeItem) },
-    [activeItem],
-  );
-
-  useHotkeys(
-    "2",
-    (e) => {
-      e.preventDefault();
-      if (activeItem && activeItem.status !== "ORDERED") {
-        void runAction(activeItem, "SELECT_STORE_2");
-      }
-    },
-    { enabled: Boolean(activeItem) },
-    [activeItem],
-  );
-
-  useHotkeys(
-    "s",
-    (e) => {
-      e.preventDefault();
-      if (activeItem && activeItem.status !== "ORDERED") {
-        void runAction(activeItem, "SUBSTITUTE");
-      }
-    },
-    { enabled: Boolean(activeItem) },
-    [activeItem],
+    { enabled: approvedQueue.length > 0 },
+    [approvedQueue.length],
   );
 
   useHotkeys(
@@ -140,16 +107,11 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
           <div className="rounded-lg bg-emerald-500/20 p-1.5 text-emerald-300">
             <PackageCheck className="h-4 w-4" />
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-white">Parts Manager Queue</h2>
-            <p className="text-[11px] text-slate-400">
-              Step 3: 2-Keystroke Ordering & OEM Locks
-            </p>
-          </div>
+          <h2 className="text-sm font-bold text-white">Parts Manager Queue</h2>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
           <Keyboard className="h-3 w-3 text-emerald-400" />
-          ↑↓ 1 2 S H ↵
+          ↑↓ H ↵
         </span>
       </header>
 
@@ -169,13 +131,13 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
         </div>
       )}
 
-      {queue.length === 0 ? (
+      {approvedQueue.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
-          Queue is empty. Submit a part from the Mechanic Tablet to begin.
+          Waiting for Service Advisor approval before parts appear here.
         </div>
       ) : (
         <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
-          {queue.map((item, idx) => {
+          {approvedQueue.map((item, idx) => {
             const isActive = idx === activeIndex;
             const isOrdered = item.status === "ORDERED";
             const isBusy = busyId === item.id;
@@ -200,7 +162,6 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <RoTypeBadge roType={item.ro_type} />
-                    <ApprovalBadge status={item.customer_approval_status} />
                     <SorStatusBadge status={item.status} />
                   </div>
                 </div>
@@ -218,52 +179,9 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
                 <StoreComparisonRow
                   quotes={item.store_quotes}
                   selectedStoreId={item.selected_store_id}
-                  disabled={isOrdered || isBusy}
-                  onSelectStore={(storeId) => {
-                    const chosen = item.store_quotes.find((q) => q.store_id === storeId);
-                    if (!chosen) return;
-                    void runAction(
-                      item,
-                      chosen.is_main ? "SELECT_STORE_1" : "SELECT_STORE_2",
-                      storeId,
-                    );
-                  }}
                 />
 
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
-                  <KeycapButton
-                    shortcut="↑"
-                    label="Prev"
-                    onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
-                    disabled={idx === 0}
-                  />
-                  <KeycapButton
-                    shortcut="↓"
-                    label="Next"
-                    onClick={() => setActiveIndex((prev) => Math.min(queue.length - 1, prev + 1))}
-                    disabled={idx === queue.length - 1}
-                  />
-                  <KeycapButton
-                    shortcut="1"
-                    label="Main Shop"
-                    disabled={isOrdered || isBusy}
-                    onClick={() => void runAction(item, "SELECT_STORE_1")}
-                  />
-                  <KeycapButton
-                    shortcut="2"
-                    label="Sister Store"
-                    disabled={isOrdered || isBusy}
-                    onClick={() => void runAction(item, "SELECT_STORE_2")}
-                  />
-                  <KeycapButton
-                    shortcut="S"
-                    label={
-                      item.ro_type === "OEM_WARRANTY" ? "Sub (OEM Guard)" : "Substitute"
-                    }
-                    variant={item.ro_type === "OEM_WARRANTY" ? "warning" : "secondary"}
-                    disabled={isOrdered || isBusy}
-                    onClick={() => void runAction(item, "SUBSTITUTE")}
-                  />
                   <KeycapButton
                     shortcut="H"
                     label="Hold"

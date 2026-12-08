@@ -53,7 +53,7 @@ async def _load_sor_locked(
     return sor
 
 
-async def _find_equivalent_part(
+async def find_equivalent_part(
     session: AsyncSession,
     current_part: PartCatalog,
     substitute_sku: str | None = None,
@@ -78,6 +78,23 @@ async def _find_equivalent_part(
             detail="No equivalent substitute SKU is available for this part.",
         )
     return part
+
+
+def apply_part_to_sor(
+    sor: SpecialOrderRequest,
+    part: PartCatalog,
+    quotes: list[dict],
+) -> None:
+    """Apply a part selection and its 3-store quotes onto a SpecialOrderRequest."""
+    sor.matched_part_id = part.id
+    sor.matched_sku = part.sku
+    sor.parsed_part_name = part.name
+    sor.store_quotes_json = quotes
+    if quotes:
+        best = next((q for q in quotes if q["qty_on_hand"] > 0), quotes[0])
+        sor.selected_store_id = best["store_id"]
+        sor.total_cost = Decimal(str(best["total_cost"]))
+        sor.eta_minutes = int(best["eta_minutes"])
 
 
 def _pick_store_from_quotes(quotes: list[dict], target: str) -> dict:
@@ -147,7 +164,7 @@ async def execute_sor_action(
             return sor
 
         if action == "SUBSTITUTE":
-            candidate_part = await _find_equivalent_part(session, part, substitute_sku)
+            candidate_part = await find_equivalent_part(session, part, substitute_sku)
             compliance = validate_order_compliance(
                 ro.ro_type, candidate_part.part_brand_type
             )
@@ -170,14 +187,7 @@ async def execute_sor_action(
                 )
 
             quotes = await lookup_all_stores(session_factory, candidate_part.id)
-            sor.matched_part_id = candidate_part.id
-            sor.matched_sku = candidate_part.sku
-            sor.parsed_part_name = candidate_part.name
-            sor.store_quotes_json = quotes
-            if quotes:
-                sor.selected_store_id = quotes[0]["store_id"]
-                sor.total_cost = Decimal(str(quotes[0]["total_cost"]))
-                sor.eta_minutes = int(quotes[0]["eta_minutes"])
+            apply_part_to_sor(sor, candidate_part, quotes)
             sor.version += 1
             session.add(
                 OrderAuditLog(
@@ -190,6 +200,12 @@ async def execute_sor_action(
             return sor
 
         if action == "CONFIRM_ORDER":
+            if ro.customer_approval_status != "APPROVED":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Service Advisor approval is required before placing this order.",
+                )
+
             compliance = validate_order_compliance(ro.ro_type, part.part_brand_type)
             if not compliance.allowed:
                 raise HTTPException(
@@ -232,13 +248,23 @@ async def execute_sor_action(
                 Decimal("0.01")
             )
 
-            # Update cached quote snapshot so UI shows live decremented stock.
+            # Update cached quote snapshots so UI shows live decremented stock.
             updated_quotes = []
             for quote in sor.store_quotes_json:
                 item = dict(quote)
                 if item.get("store_id") == target_store_id:
                     item["qty_on_hand"] = new_qty
                 updated_quotes.append(item)
+
+            updated_vin_json = dict(sor.vin_decoded_json or {})
+            if "_brand_options" in updated_vin_json:
+                refreshed_options = []
+                for opt in updated_vin_json["_brand_options"]:
+                    opt_copy = dict(opt)
+                    if opt_copy.get("sku") == sor.matched_sku:
+                        opt_copy["store_quotes"] = updated_quotes
+                    refreshed_options.append(opt_copy)
+                updated_vin_json["_brand_options"] = refreshed_options
 
             # Atomic conditional updates act as defense-in-depth alongside SELECT FOR UPDATE NOWAIT.
             claim_stmt = (
@@ -255,6 +281,7 @@ async def execute_sor_action(
                     ordered_at=datetime.now(timezone.utc),
                     version=SpecialOrderRequest.version + 1,
                     store_quotes_json=updated_quotes,
+                    vin_decoded_json=updated_vin_json,
                 )
                 .execution_options(synchronize_session=False)
             )

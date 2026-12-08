@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import OrderAuditLog, RepairOrder, SpecialOrderRequest
+from app.db.models import OrderAuditLog, PartCatalog, RepairOrder, SpecialOrderRequest
 from app.db.session import AsyncSessionLocal, get_db
 from app.schemas.sor import (
     AdvisorApprovalRequest,
@@ -13,7 +13,9 @@ from app.schemas.sor import (
     SorActionRequest,
     serialize_sor_to_dto,
 )
-from app.services.order_service import execute_sor_action
+from app.services.order_service import apply_part_to_sor, execute_sor_action
+from app.services.store_lookup import lookup_all_stores
+from app.services.warranty_rules import validate_order_compliance
 from app.ws.manager import ws_manager
 
 router = APIRouter(prefix="/api", tags=["sor"])
@@ -42,15 +44,50 @@ async def get_sor_queue(db: AsyncSession = Depends(get_db)) -> list[QueueItemDTO
 @router.post("/advisor/approval")
 async def update_advisor_approval(
     payload: AdvisorApprovalRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Toggle Service Advisor Customer Approval and sync all 3 screens."""
+    """Toggle Service Advisor Customer Approval (and optional OEM/Aftermarket choice)."""
     ro = await db.scalar(select(RepairOrder).where(RepairOrder.id == payload.ro_id))
     if ro is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Repair Order {payload.ro_id} not found.",
         )
+
+    if payload.sor_id is not None and payload.preferred_sku:
+        sor = await db.scalar(
+            select(SpecialOrderRequest).where(SpecialOrderRequest.id == payload.sor_id)
+        )
+        candidate = await db.scalar(
+            select(PartCatalog).where(PartCatalog.sku == payload.preferred_sku)
+        )
+        if sor is None or candidate is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="SOR or preferred part SKU not found.",
+            )
+        compliance = validate_order_compliance(ro.ro_type, candidate.part_brand_type)
+        if not compliance.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=compliance.reason,
+            )
+
+        if sor.matched_sku != candidate.sku and sor.status != "ORDERED":
+            cached_options = (sor.vin_decoded_json or {}).get("_brand_options", [])
+            matched_opt = next(
+                (opt for opt in cached_options if opt.get("sku") == candidate.sku),
+                None,
+            )
+            if matched_opt:
+                quotes = matched_opt["store_quotes"]
+            else:
+                session_factory = getattr(
+                    request.app.state, "session_factory", AsyncSessionLocal
+                )
+                quotes = await lookup_all_stores(session_factory, candidate.id)
+            apply_part_to_sor(sor, candidate, quotes)
 
     ro.customer_approval_status = payload.approval_status
     if payload.sor_id is not None:
@@ -59,7 +96,10 @@ async def update_advisor_approval(
                 sor_id=payload.sor_id,
                 actor_role="service_advisor",
                 action=f"CUSTOMER_{payload.approval_status}",
-                details_json={"ro_number": ro.ro_number},
+                details_json={
+                    "ro_number": ro.ro_number,
+                    "preferred_sku": payload.preferred_sku,
+                },
             )
         )
     await db.commit()
