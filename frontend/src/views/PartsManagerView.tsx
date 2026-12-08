@@ -140,144 +140,167 @@ export function PartsManagerView({
   );
 
   return (
-    <section className="flex flex-col gap-3.5 rounded-2xl border border-kb-ice/70 border-t-4 border-t-kb-navy bg-white/85 p-4 shadow-sm backdrop-blur-md">
-      <header className="flex items-center justify-between border-b border-kb-ice/40 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="rounded-xl bg-kb-navy/10 p-2 text-kb-navy ring-1 ring-kb-ice">
+    <section className="overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111822] shadow-card">
+      <header className="flex items-center justify-between border-b border-slate-800 bg-gradient-to-r from-[#131F24] via-[#111822] to-[#16202C] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/30 shadow-sm">
             <PackageCheck className="h-4 w-4" />
           </div>
-          <h2 className="text-sm font-bold text-kb-navy">Parts Manager Queue</h2>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-emerald-300 ring-1 ring-emerald-400/25">
+                Step 03
+              </span>
+              <h2 className="text-sm font-bold tracking-tight text-white">
+                Parts Manager Queue
+              </h2>
+            </div>
+            <p className="text-[11px] font-medium text-slate-400">
+              2-key fulfillment &amp; atomic stock lock
+            </p>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-kb-ice/30 px-2.5 py-1 text-[11px] font-semibold text-kb-navy ring-1 ring-kb-ice">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-800/90 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-200 ring-1 ring-slate-700">
           <Keyboard className="h-3.5 w-3.5 text-kb-orange" />
           ↑↓ H ↵
         </span>
       </header>
 
-      {actionError && (
-        <div className="flex items-start gap-2 rounded-xl border border-kb-orange/45 bg-kb-orange/10 p-2.5 text-xs text-kb-rust">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-kb-orange" />
-          <div>
-            <div className="font-bold">Rule / Lock Guard Triggered</div>
-            <div>{actionError}</div>
+      <div className="flex flex-col gap-3.5 p-4 sm:p-5">
+        {actionError && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 shadow-sm">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-kb-orange mt-0.5" />
+            <div>
+              <div className="font-bold">Rule / Lock Guard Triggered</div>
+              <div>{actionError}</div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {actionSuccess && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-700">
-          {actionSuccess}
-        </div>
-      )}
+        {actionSuccess && (
+          <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 p-3 text-xs font-semibold text-emerald-200 shadow-sm">
+            {actionSuccess}
+          </div>
+        )}
 
-      {approvedQueue.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-kb-ice bg-white/70 p-6 text-center text-xs text-kb-graphite">
-          Waiting for Service Advisor approval before parts appear here.
-        </div>
-      ) : (
-        <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1">
-          {approvedQueue.map((item, idx) => {
-            const isActive = idx === activeIndex;
-            const isExpanded = expandedId === item.id;
-            const isOrdered = item.status === "ORDERED";
-            const isBusy = busyId === item.id;
-            const { day, time } = formatSentDayAndTime(item.created_at);
+        {approvedQueue.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 bg-[#0D131C] p-8 text-center text-xs text-slate-400">
+            Waiting for Service Advisor approval before parts appear here.
+          </div>
+        ) : (
+          <div className="kb-scroll space-y-2.5 max-h-[650px] overflow-y-auto pr-1">
+            {approvedQueue.map((item, idx) => {
+              const isActive = idx === activeIndex;
+              const isExpanded = expandedId === item.id;
+              const isOrdered = item.status === "ORDERED";
+              const isBusy = busyId === item.id;
+              const { day, time } = formatSentDayAndTime(item.created_at);
 
-            return (
-              <div
-                key={item.id}
-                className={`rounded-xl border transition ${
-                  isActive
-                    ? "border-kb-steel bg-kb-ice/20 ring-1 ring-kb-ice shadow-xs"
-                    : "border-kb-ice/70 bg-white hover:border-kb-steel/60"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveIndex(idx);
-                    setExpandedId(isExpanded ? null : item.id);
-                  }}
-                  className="flex w-full items-center gap-3 px-3 py-2 text-left text-xs"
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border transition ${
+                    isActive
+                      ? "border-sky-400/50 border-l-4 border-l-kb-orange bg-sky-500/10 shadow-sm"
+                      : "border-slate-800 bg-[#151E2B] hover:border-slate-700"
+                  }`}
                 >
-                  <div className="w-20 shrink-0 border-r border-kb-ice/60 pr-2">
-                    <div className="text-[11px] font-bold text-kb-navy leading-tight">
-                      {time}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveIndex(idx);
+                      setExpandedId(isExpanded ? null : item.id);
+                    }}
+                    className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-xs"
+                  >
+                    <div className="w-16 shrink-0 border-r border-slate-700/80 pr-2.5 tabular-nums">
+                      <div className="text-[11px] font-bold text-white leading-tight">
+                        {time}
+                      </div>
+                      <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                        {day}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-kb-graphite leading-tight">{day}</div>
-                  </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate">
-                      {isActive && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-kb-orange" />
-                      )}
-                      <span className="rounded-md bg-kb-navy/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-kb-navy ring-1 ring-kb-ice">
-                        {item.ro_number}
-                      </span>
-                      <span className="font-semibold text-kb-navy truncate">
-                        {item.bay_number}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-kb-graphite truncate">
-                      {item.parsed_part_name} ({item.matched_sku})
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <RoTypeBadge roType={item.ro_type} />
-                    <SorStatusBadge status={item.status} />
-                    {isExpanded ? (
-                      <ChevronDown className="h-4 w-4 text-kb-steel" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-kb-steel/60" />
-                    )}
-                  </div>
-                </button>
-
-                {isExpanded && (
-                  <div className="space-y-2.5 border-t border-kb-ice/60 bg-white/80 p-3 rounded-b-xl">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <BrandBadge brand={item.part_brand_type} />
-                        <span className="font-semibold text-kb-navy truncate">
-                          {item.parsed_part_name}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 truncate">
+                        {isActive && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-kb-orange" />
+                        )}
+                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-300 ring-1 ring-inset ring-slate-700">
+                          {item.ro_number}
+                        </span>
+                        <span className="font-semibold text-slate-100 truncate">
+                          {item.bay_number}
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] text-kb-steel">
-                        {item.matched_sku}
-                      </span>
+                      <div className="mt-1 text-[11px] text-slate-400 truncate">
+                        {item.parsed_part_name} ({item.matched_sku})
+                      </div>
                     </div>
 
-                    <StoreComparisonRow
-                      quotes={item.store_quotes}
-                      selectedStoreId={item.selected_store_id}
-                      showParallelBadge={presentationMode}
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2 border-t border-kb-ice/50 pt-2.5">
-                      <KeycapButton
-                        shortcut="H"
-                        label="Hold"
-                        variant="warning"
-                        disabled={isOrdered || isBusy}
-                        onClick={() => void runAction(item, "HOLD")}
-                      />
-                      <KeycapButton
-                        shortcut="↵"
-                        label={isOrdered ? "Ordered" : "Place Order"}
-                        variant="primary"
-                        disabled={isOrdered || isBusy}
-                        onClick={() => void runAction(item, "CONFIRM_ORDER")}
-                      />
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <div className="flex items-center gap-1">
+                        <RoTypeBadge roType={item.ro_type} />
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4 text-slate-300" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-slate-500" />
+                        )}
+                      </div>
+                      <SorStatusBadge status={item.status} />
                     </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="space-y-3 border-t border-slate-800 bg-[#0E151E] p-3.5 rounded-br-xl">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <BrandBadge brand={item.part_brand_type} />
+                          <span className="font-semibold text-slate-100 truncate">
+                            {item.parsed_part_name}
+                          </span>
+                        </div>
+                        <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-300 ring-1 ring-slate-700">
+                          {item.matched_sku}
+                        </span>
+                      </div>
+
+                      <StoreComparisonRow
+                        quotes={item.store_quotes}
+                        selectedStoreId={item.selected_store_id}
+                        showParallelBadge={presentationMode}
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                        <span className="text-[10px] font-medium text-slate-400">
+                          Tap or press shortcut key
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <KeycapButton
+                            shortcut="H"
+                            label="Hold"
+                            variant="warning"
+                            disabled={isOrdered || isBusy}
+                            onClick={() => void runAction(item, "HOLD")}
+                          />
+                          <KeycapButton
+                            shortcut="↵"
+                            label={isOrdered ? "Ordered" : "Place Order"}
+                            variant="primary"
+                            disabled={isOrdered || isBusy}
+                            onClick={() => void runAction(item, "CONFIRM_ORDER")}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
