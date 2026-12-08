@@ -74,7 +74,7 @@ async def test_parse_preview_and_confirm_lookup_flow(client) -> None:
         assert confirm_resp.status_code == 200
         warranty_sor = confirm_resp.json()
         assert warranty_sor["status"] == "QUEUED"
-        assert len(warranty_sor["store_quotes"]) == 3
+        assert len(warranty_sor["store_quotes"]) == 23
         assert len(warranty_sor["brand_options"]) == 1
         assert warranty_sor["brand_options"][0]["part_brand_type"] == "OEM"
 

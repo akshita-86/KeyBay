@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { PackageCheck, ShieldAlert, Keyboard } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Keyboard,
+  PackageCheck,
+  ShieldAlert,
+} from "lucide-react";
 import { executeSorAction } from "../api/client";
 import type { QueueItem, SorActionType } from "../types/keybay";
 import { KeycapButton } from "../components/KeycapButton";
@@ -10,6 +16,7 @@ import {
   SorStatusBadge,
 } from "../components/StatusBadge";
 import { StoreComparisonRow } from "../components/StoreComparisonRow";
+import { formatSentDayAndTime } from "../utils/dateTime";
 
 interface PartsManagerViewProps {
   queue: QueueItem[];
@@ -17,6 +24,7 @@ interface PartsManagerViewProps {
 
 export function PartsManagerView({ queue }: PartsManagerViewProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -60,20 +68,30 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
     "up",
     (e) => {
       e.preventDefault();
-      setActiveIndex((prev) => Math.max(0, prev - 1));
+      setActiveIndex((prev) => {
+        const nextIdx = Math.max(0, prev - 1);
+        const nextItem = approvedQueue[nextIdx];
+        if (nextItem) setExpandedId(nextItem.id);
+        return nextIdx;
+      });
     },
     { enabled: approvedQueue.length > 0 },
-    [approvedQueue.length],
+    [approvedQueue],
   );
 
   useHotkeys(
     "down",
     (e) => {
       e.preventDefault();
-      setActiveIndex((prev) => Math.min(approvedQueue.length - 1, prev + 1));
+      setActiveIndex((prev) => {
+        const nextIdx = Math.min(approvedQueue.length - 1, prev + 1);
+        const nextItem = approvedQueue[nextIdx];
+        if (nextItem) setExpandedId(nextItem.id);
+        return nextIdx;
+      });
     },
     { enabled: approvedQueue.length > 0 },
-    [approvedQueue.length],
+    [approvedQueue],
   );
 
   useHotkeys(
@@ -136,67 +154,103 @@ export function PartsManagerView({ queue }: PartsManagerViewProps) {
           Waiting for Service Advisor approval before parts appear here.
         </div>
       ) : (
-        <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1">
           {approvedQueue.map((item, idx) => {
             const isActive = idx === activeIndex;
+            const isExpanded = expandedId === item.id;
             const isOrdered = item.status === "ORDERED";
             const isBusy = busyId === item.id;
+            const { day, time } = formatSentDayAndTime(item.created_at);
 
             return (
               <div
                 key={item.id}
-                onClick={() => setActiveIndex(idx)}
-                className={`cursor-pointer space-y-2.5 rounded-lg border p-3 transition ${
+                className={`rounded-lg border transition ${
                   isActive
                     ? "border-emerald-400/70 bg-slate-950 ring-1 ring-emerald-400/30"
-                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                    : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2">
-                    {isActive && (
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" title="Active row" />
-                    )}
-                    <span className="text-xs font-bold text-white">{item.ro_number}</span>
-                    <span className="text-[11px] text-slate-400">{item.bay_number}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveIndex(idx);
+                    setExpandedId(isExpanded ? null : item.id);
+                  }}
+                  className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-xs"
+                >
+                  <div className="w-20 shrink-0 border-r border-slate-800 pr-2">
+                    <div className="text-[11px] font-bold text-slate-200 leading-tight">
+                      {time}
+                    </div>
+                    <div className="text-[10px] text-slate-400 leading-tight">{day}</div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate">
+                      {isActive && (
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                      )}
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
+                        {item.ro_number}
+                      </span>
+                      <span className="font-semibold text-white truncate">
+                        {item.bay_number}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                      {item.parsed_part_name} ({item.matched_sku})
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <RoTypeBadge roType={item.ro_type} />
                     <SorStatusBadge status={item.status} />
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-slate-500" />
+                    )}
                   </div>
-                </div>
+                </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BrandBadge brand={item.part_brand_type} />
-                    <span className="font-semibold text-slate-100 truncate">
-                      {item.parsed_part_name}
-                    </span>
+                {isExpanded && (
+                  <div className="space-y-2.5 border-t border-slate-800/80 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <BrandBadge brand={item.part_brand_type} />
+                        <span className="font-semibold text-slate-100 truncate">
+                          {item.parsed_part_name}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {item.matched_sku}
+                      </span>
+                    </div>
+
+                    <StoreComparisonRow
+                      quotes={item.store_quotes}
+                      selectedStoreId={item.selected_store_id}
+                    />
+
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
+                      <KeycapButton
+                        shortcut="H"
+                        label="Hold"
+                        variant="warning"
+                        disabled={isOrdered || isBusy}
+                        onClick={() => void runAction(item, "HOLD")}
+                      />
+                      <KeycapButton
+                        shortcut="↵"
+                        label={isOrdered ? "Ordered" : "Place Order"}
+                        variant="primary"
+                        disabled={isOrdered || isBusy}
+                        onClick={() => void runAction(item, "CONFIRM_ORDER")}
+                      />
+                    </div>
                   </div>
-                  <span className="font-mono text-[11px] text-slate-400">{item.matched_sku}</span>
-                </div>
-
-                <StoreComparisonRow
-                  quotes={item.store_quotes}
-                  selectedStoreId={item.selected_store_id}
-                />
-
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
-                  <KeycapButton
-                    shortcut="H"
-                    label="Hold"
-                    variant="warning"
-                    disabled={isOrdered || isBusy}
-                    onClick={() => void runAction(item, "HOLD")}
-                  />
-                  <KeycapButton
-                    shortcut="↵"
-                    label={isOrdered ? "Ordered" : "Place Order"}
-                    variant="primary"
-                    disabled={isOrdered || isBusy}
-                    onClick={() => void runAction(item, "CONFIRM_ORDER")}
-                  />
-                </div>
+                )}
               </div>
             );
           })}

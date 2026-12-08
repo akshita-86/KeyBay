@@ -32,7 +32,15 @@ class ParsedInspectionNote(BaseModel):
     ] = Field(description="Location of the part on the vehicle")
     symptom: str = Field(description="Short defect description, e.g. 'leaking', 'squeaking'")
     urgency: Literal["safety_critical", "recommended", "routine"]
-    suggested_category: Literal["suspension", "brakes", "electrical", "drivetrain", "other"]
+    suggested_category: Literal[
+        "suspension",
+        "brakes",
+        "electrical",
+        "drivetrain",
+        "cooling",
+        "steering",
+        "other",
+    ]
     confidence: float = Field(ge=0.0, le=1.0, description="Extraction confidence from 0 to 1")
 
 
