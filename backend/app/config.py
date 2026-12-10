@@ -11,7 +11,7 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://keybay:keybay_dev_password@localhost:5432/keybay"
     )
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     nhtsa_base_url: str = "https://vpic.nhtsa.dot.gov/api/vehicles"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 

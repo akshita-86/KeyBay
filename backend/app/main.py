@@ -1,9 +1,12 @@
 """FastAPI entrypoint for the KeyBay backend."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db.seed import seed_database
@@ -21,6 +24,28 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await seed_database(session)
     yield
+
+
+def _mount_frontend(application: FastAPI) -> None:
+    """Serve built React assets from frontend/dist when available (single-URL deploy)."""
+    dist_dir = (Path(__file__).resolve().parents[2] / "frontend" / "dist").resolve()
+    if not dist_dir.is_dir():
+        return
+
+    assets_dir = dist_dir / "assets"
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    index_file = dist_dir / "index.html"
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path.startswith(("api/", "ws/")) or full_path in {"api", "ws"}:
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (dist_dir / full_path).resolve()
+        if full_path and candidate.is_relative_to(dist_dir) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index_file)
 
 
 def create_app() -> FastAPI:
@@ -58,6 +83,7 @@ def create_app() -> FastAPI:
         except WebSocketDisconnect:
             ws_manager.disconnect(websocket)
 
+    _mount_frontend(application)
     return application
 
 
